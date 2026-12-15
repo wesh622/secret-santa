@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Secret Santa</title>
+<style>
+:root { --fond:#12312b; --papier:#f6ecd9; --encre:#23211d; --rouge:#b3332b; --doux:#b9cfc5; }
+* { box-sizing:border-box; }
+body { margin:0; min-height:100dvh; background:var(--fond); color:var(--papier);
+  font:17px/1.45 system-ui,-apple-system,sans-serif;
+  padding:max(28px,env(safe-area-inset-top)) 18px max(28px,env(safe-area-inset-bottom)); }
+main { max-width:720px; margin:auto; }
+h1,.nom,.resultat { font-family:Georgia,"Times New Roman",serif; }
+h1 { font-size:clamp(2.3rem,11vw,3.8rem); line-height:1; margin:0 0 12px; font-weight:400; }
+p { margin:0 0 10px; }
+.intro { color:var(--doux); max-width:34em; }
+.test { border:1px dashed var(--doux); border-radius:8px; padding:10px 14px; margin:18px 0; font-size:.93rem; }
+#reste { margin:22px 0 14px; }
+#grille { display:grid; grid-template-columns:repeat(auto-fill,minmax(145px,1fr)); gap:14px; }
+button { font:inherit; cursor:pointer; touch-action:manipulation; }
+:focus-visible { outline:3px solid #f2c14e; outline-offset:3px; }
+/* Étiquette cadeau : coins coupés et œillet */
+.nom { min-height:92px; border:0; color:var(--encre); font-size:1.4rem; padding:30px 10px 12px;
+  background:radial-gradient(circle at 50% 17px,var(--fond) 6px,transparent 6.5px),var(--papier);
+  clip-path:polygon(18% 0,82% 0,100% 28%,100% 100%,0 100%,0 28%); transition:transform .15s,opacity .3s; }
+.nom:active { transform:scale(.96); }
+.nom.part { opacity:0; transform:translateY(-24px) rotate(5deg); }
+dialog { width:min(92vw,400px); border:0; border-radius:14px; padding:26px 22px; background:var(--papier); color:var(--encre); text-align:center; }
+dialog::backdrop { background:rgb(5 18 15 / .8); }
+dialog h2 { margin:0 0 8px; font-size:1.25rem; }
+input { display:block; width:170px; margin:16px auto 8px; padding:10px; text-align:center; font-size:1.7rem; letter-spacing:.3em; border:2px solid #8b8170; border-radius:8px; background:#fff; color:var(--encre); }
+#erreur { color:var(--rouge); min-height:1.5em; }
+.action { width:100%; min-height:48px; border:0; border-radius:8px; background:var(--rouge); color:#fff; font-weight:600; }
+.lien { min-height:44px; background:none; border:0; color:inherit; text-decoration:underline; }
+.resultat { font-size:clamp(2.4rem,13vw,3.4rem); line-height:1.1; color:var(--rouge); margin:14px 0 18px; overflow-wrap:anywhere; }
+[hidden] { display:none !important; }
+@media (prefers-reduced-motion:reduce) { .nom { transition:none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Secret Santa</h1>
+  <p class="intro">Touche ton prénom pour découvrir à qui tu offres un cadeau. Le résultat ne s’affiche qu’une fois, puis ton étiquette disparaît.</p>
+  <div class="test"><strong>Page test.</strong> Le tirage est faux et le code est <strong>1234</strong> pour tout le monde. Les étiquettes disparaissent seulement sur ton appareil.<br>
+    <button class="lien" id="reset" type="button">Recommencer le test</button></div>
+  <p id="reste" aria-live="polite"></p>
+  <div id="grille"></div>
+</main>
+
+<dialog id="boite" aria-labelledby="titre">
+  <form id="etapeCode">
+    <h2 id="titre"></h2>
+    <p>Entre ton code perso. Vérifie que personne ne regarde ton écran.</p>
+    <input id="code" inputmode="numeric" autocomplete="off" maxlength="4" aria-label="Code à 4 chiffres" aria-describedby="erreur">
+    <p id="erreur" role="alert"></p>
+    <button class="action">Voir mon résultat</button>
+    <button class="lien" id="annuler" type="button">Ce n’est pas moi</button>
+  </form>
+  <div id="etapeResultat" hidden>
+    <p>Tu offres un cadeau à</p>
+    <p class="resultat" id="resultat" tabindex="-1"></p>
+    <p>Retiens bien ce prénom, il ne s’affichera plus.</p>
+    <button class="action" id="fini" type="button">C’est retenu</button>
+  </div>
+</dialog>
+
+<script>
+const NOMS = ["Anaëlle","Antoine","Cyrine","Eryem","Haruran","Idriss","Moha","Momo","Omar","Reina","Safae","Selma","Shanza"];
+const CODE_TEST = "1234", CLE = "secret-santa-test";
+const $ = id => document.getElementById(id);
+
+function nouveau() {
+  const p = [...NOMS];
+  for (let i = p.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [p[i], p[j]] = [p[j], p[i]];
+  }
+  return { tirage: Object.fromEntries(p.map((n, i) => [n, p[(i + 1) % p.length]])), vus: [] };
+}
+function sauver() { try { localStorage.setItem(CLE, JSON.stringify(etat)); } catch {} }
+let etat;
+try { etat = JSON.parse(localStorage.getItem(CLE)); } catch {}
+if (!etat?.tirage || !Array.isArray(etat.vus)) etat = nouveau();
+sauver();
+
+let choisi = null;
+function compteur() {
+  const n = NOMS.length - etat.vus.length;
+  $("reste").textContent = n === 0 ? "Tout le monde a découvert son prénom." : n === 1 ? "Il reste 1 étiquette." : `Il reste ${n} étiquettes.`;
+}
+function afficher() {
+  $("grille").replaceChildren(...NOMS.filter(n => !etat.vus.includes(n)).map(n => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "nom"; b.textContent = n;
+    b.onclick = () => ouvrir(n);
+    return b;
+  }));
+  compteur();
+}
+function ouvrir(n) {
+  choisi = n;
+  $("titre").textContent = `Tu es bien ${n} ?`;
+  $("code").value = ""; $("erreur").textContent = "";
+  $("etapeCode").hidden = false; $("etapeResultat").hidden = true;
+  $("boite").showModal(); $("code").focus();
+}
+$("etapeCode").onsubmit = e => {
+  e.preventDefault();
+  if ($("code").value !== CODE_TEST) {
+    $("erreur").textContent = "Code incorrect, réessaie.";
+    $("code").select(); return;
+  }
+  etat.vus.push(choisi); sauver(); // Compté dès l'affichage, même si la page est fermée
+  $("resultat").textContent = etat.tirage[choisi];
+  $("etapeCode").hidden = true; $("etapeResultat").hidden = false;
+  $("resultat").focus();
+};
+$("annuler").onclick = $("fini").onclick = () => $("boite").close();
+$("boite").onclose = () => {
+  $("resultat").textContent = "";
+  if (!etat.vus.includes(choisi)) return;
+  [...$("grille").children].find(b => b.textContent === choisi)?.classList.add("part");
+  setTimeout(afficher, 300);
+};
+$("reset").onclick = () => { etat = nouveau(); sauver(); afficher(); };
+afficher();
+</script>
+</body>
+</html>
