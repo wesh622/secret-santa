@@ -85,7 +85,9 @@ input { display:block; width:170px; margin:16px auto 8px; padding:10px; text-ali
 <script>
 // Résultats chiffrés (AES-GCM, clé dérivée du code) : le tirage n’est pas lisible tel quel dans la source.
 const TIRAGE = {"Omar": ["KcX1hAhDCm0YfVKOqHTHrQ==", "2tHPuOYRg8qKcrdS", "rjX6YeFNh2oUgn3dlAz6nBIaXiWoUMZyu69MOtS9+ww="], "Selma": ["LVP7fsraQnQ2vJGmJ8XYhA==", "IlJrMRlWsQK27K+0", "rTHF/4+C52kTkz4HWNMxAeCArUYercmWeCiGBXg/ecg="], "Reina": ["w4W2b9EzVWInH1EL7cifrQ==", "bD+nrlYPMD8r5yAQ", "2C2N5zs/jPIbLug0qdfcevLvr1VykKOF2HbLap7tQys="], "Moha": ["2iumjguvfYRC2qgxaj2THg==", "fAXK67PYHTMCFlju", "VMgZbJQ4JEwl237GAMpYZpc0bhwJKF7tcIftn5Qlgig="], "Momo": ["mUfw6Jx0qIMs1bZ5mEP3gQ==", "rIYZhPBozdic2DWh", "RZZ2sZZNOc4RMmn0nz+64zWM7gnCwLZ3VrmWa+S5BDA="], "Shanza": ["YDlzD36K/aq4woZPpszNmQ==", "SLHSrHCTynsTZYtD", "LQJXzh+ZiUKplv7q5fCn5t5UU1HiVT1hJOU/DN+BOJE="], "Idriss": ["0sa879WZQig+mFhnc34lrg==", "DvQoSkpkllAGT1h6", "xBVrqz11mKumF0aJL2VX9P/01E3sP4jGVLhns9Ol504="], "Haruran": ["InT8vyUiiH6rnhtZ5E28xw==", "X0ytQZ/RLDlQ7/C8", "xejfyfrzIB6WcoGX5IhYhiGV7GzN5/VkV/yayV2gVo4="], "Anaëlle": ["yBosRPtD4vXOMhsBObcH0Q==", "i9IeJ6cLSCW03UJi", "TUCGeMctHdlJfC05TO/jPjgIH5K343EJKllQIve+gFw="], "Antoine": ["6Yo961GMrqYP53/5q65x3Q==", "XDxg1qXJlSWQznPS", "U1c0H30INXw05jcOlhKrjhwfrcq2KZrYpytNYfCgeMo="], "Eryem": ["d594xbuuhNxBdHanRPDaMQ==", "IIVRuYCbM2Z6Mx4k", "v8fXxCfuBrmguSp88jLkXXFVH9QVx1LWdTHA+moPX9s="], "Safae": ["ULYb9EwjW/b95jCHONJymQ==", "ed6Stc13QBzQQ2in", "M/iulmTFunzwZWUwOlerVzXGNPwRVWlT0I0iqgycxd0="], "Cyrine": ["ocOnMMtagTimggi5LpQctQ==", "u50Fbveo5MrLyjmp", "p+eJNXH/Q74/7FF7A6BpBKA+vwhv1376F7kSZCyDlrA="]};
-const CODE = "0000", CLE = "secret-santa-vus";
+const CODE = "0000";
+// Liste partagée entre tous les téléphones (stockée sur jsonblob.com)
+const STOCKAGE = "https://jsonblob.com/api/jsonBlob/01a27b47-5a7d-71f2-87f2-a3ff00739456";
 const NOMS = Object.keys(TIRAGE).sort((x, y) => x.localeCompare(y, "fr"));
 const $ = id => document.getElementById(id);
 const octets = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
@@ -98,11 +100,34 @@ async function dechiffrer(nom, code) {
   return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv }, cle, donnees)).trim();
 }
 
-let vus = [];
-try { vus = JSON.parse(localStorage.getItem(CLE)) || []; } catch {}
-if (!Array.isArray(vus)) vus = [];
-vus = vus.filter(n => NOMS.includes(n));
-function sauver() { try { localStorage.setItem(CLE, JSON.stringify(vus)); } catch {} }
+let vus = [], horsLigne = false;
+const propre = l => Array.isArray(l) ? NOMS.filter(n => l.includes(n)) : [];
+async function lire() {
+  const r = await fetch(STOCKAGE, { cache: "no-store", headers: { Accept: "application/json" } });
+  if (!r.ok) throw new Error(r.status);
+  return propre((await r.json()).vus);
+}
+async function ecrire(liste) {
+  const r = await fetch(STOCKAGE, { method: "PUT", headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ vus: liste }) });
+  if (!r.ok) throw new Error(r.status);
+}
+async function synchro() {
+  if ($("boite").open || $("admin").open) return;
+  try { vus = await lire(); horsLigne = false; } catch { horsLigne = true; }
+  afficher();
+}
+// jsonblob efface un stockage 3 jours après sa dernière écriture : on le réécrit à l’ouverture pour le garder en vie
+async function entretien() {
+  try { const liste = await lire(); await ecrire(liste); } catch {}
+}
+async function marquerVu(nom) {
+  try {
+    const liste = await lire(); // Relu juste avant pour ne pas effacer ce que les autres viennent d’ajouter
+    if (!liste.includes(nom)) liste.push(nom);
+    await ecrire(liste); vus = liste; horsLigne = false;
+  } catch { horsLigne = true; if (!vus.includes(nom)) vus.push(nom); }
+}
 
 function afficher() {
   $("vus").replaceChildren(...vus.map(n => {
@@ -111,7 +136,7 @@ function afficher() {
     return li;
   }));
   const n = NOMS.length - vus.length;
-  $("reste").textContent = n === 0 ? "Tout le monde a vu son Secret Santa !" : n === 1 ? "Il reste 1 étiquette." : `Il reste ${n} étiquettes.`;
+  $("reste").textContent = horsLigne ? "Connexion impossible : la liste n’est pas partagée avec les autres téléphones pour l’instant." : n === 0 ? "Tout le monde a vu son Secret Santa !" : n === 1 ? "Il reste 1 étiquette." : `Il reste ${n} étiquettes.`;
   $("grille").replaceChildren(...NOMS.filter(n => !vus.includes(n)).map(n => {
     const b = document.createElement("button");
     b.type = "button"; b.className = "nom"; b.textContent = n;
@@ -137,7 +162,7 @@ $("etapeCode").onsubmit = async e => {
   $("valider").disabled = true;
   try {
     $("resultat").textContent = await dechiffrer(choisi, CODE);
-    if (!vus.includes(choisi)) { vus.push(choisi); sauver(); } // Compté dès l’affichage
+    await marquerVu(choisi); // Compté dès l’affichage, pour tous les téléphones
     $("etapeCode").hidden = true; $("etapeResultat").hidden = false;
     $("resultat").focus();
   } catch {
@@ -156,16 +181,22 @@ $("recommencer").onclick = () => {
   $("identifiant").value = ""; $("motdepasse").value = ""; $("erreurAdmin").textContent = "";
   $("admin").showModal(); $("identifiant").focus();
 };
-$("formAdmin").onsubmit = e => {
+$("formAdmin").onsubmit = async e => {
   e.preventDefault();
   if ($("identifiant").value.trim() !== "admin" || $("motdepasse").value !== "admin") {
     $("erreurAdmin").textContent = "Identifiant ou mot de passe incorrect.";
     return;
   }
-  vus = []; sauver(); afficher(); $("admin").close();
+  try { await ecrire([]); vus = []; horsLigne = false; $("admin").close(); afficher(); }
+  catch { $("erreurAdmin").textContent = "Connexion impossible, réessaie."; }
 };
 $("annulerAdmin").onclick = () => $("admin").close();
 afficher();
+synchro();
+entretien();
+setInterval(synchro, 5000);
+setInterval(entretien, 3600000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) synchro(); });
 </script>
 </body>
 </html>
