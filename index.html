@@ -16,17 +16,14 @@ h1,.nom,.resultat { font-family:Georgia,"Times New Roman",serif; }
 h1 { font-size:clamp(2.3rem,11vw,3.8rem); line-height:1; margin:0 0 12px; font-weight:400; }
 p { margin:0 0 10px; }
 .intro { color:var(--doux); max-width:34em; }
-.test { border:1px dashed var(--doux); border-radius:8px; padding:10px 14px; margin:18px 0; font-size:.93rem; }
-#reste { margin:22px 0 14px; }
-#grille { display:grid; grid-template-columns:repeat(auto-fill,minmax(145px,1fr)); gap:14px; }
+#grille { margin-top:26px; display:grid; grid-template-columns:repeat(auto-fill,minmax(145px,1fr)); gap:14px; }
 button { font:inherit; cursor:pointer; touch-action:manipulation; }
 :focus-visible { outline:3px solid #f2c14e; outline-offset:3px; }
 /* Étiquette cadeau : coins coupés et œillet */
 .nom { min-height:92px; border:0; color:var(--encre); font-size:1.4rem; padding:30px 10px 12px;
   background:radial-gradient(circle at 50% 17px,var(--fond) 6px,transparent 6.5px),var(--papier);
-  clip-path:polygon(18% 0,82% 0,100% 28%,100% 100%,0 100%,0 28%); transition:transform .15s,opacity .3s; }
+  clip-path:polygon(18% 0,82% 0,100% 28%,100% 100%,0 100%,0 28%); transition:transform .15s; }
 .nom:active { transform:scale(.96); }
-.nom.part { opacity:0; transform:translateY(-24px) rotate(5deg); }
 dialog { width:min(92vw,400px); border:0; border-radius:14px; padding:26px 22px; background:var(--papier); color:var(--encre); text-align:center; }
 dialog::backdrop { background:rgb(5 18 15 / .8); }
 dialog h2 { margin:0 0 8px; font-size:1.25rem; }
@@ -42,10 +39,7 @@ input { display:block; width:170px; margin:16px auto 8px; padding:10px; text-ali
 <body>
 <main>
   <h1>Secret Santa</h1>
-  <p class="intro">Touche ton prénom pour découvrir à qui tu offres un cadeau. Le résultat ne s’affiche qu’une fois, puis ton étiquette disparaît.</p>
-  <div class="test"><strong>Page test.</strong> Le tirage est faux et le code est <strong>1234</strong> pour tout le monde. Les étiquettes disparaissent seulement sur ton appareil.<br>
-    <button class="lien" id="reset" type="button">Recommencer le test</button></div>
-  <p id="reste" aria-live="polite"></p>
+  <p class="intro">Touche ton prénom et entre le code perso que tu as reçu pour découvrir à qui tu offres un cadeau. Garde-le pour toi !</p>
   <div id="grille"></div>
 </main>
 
@@ -55,50 +49,40 @@ input { display:block; width:170px; margin:16px auto 8px; padding:10px; text-ali
     <p>Entre ton code perso. Vérifie que personne ne regarde ton écran.</p>
     <input id="code" inputmode="numeric" autocomplete="off" maxlength="4" aria-label="Code à 4 chiffres" aria-describedby="erreur">
     <p id="erreur" role="alert"></p>
-    <button class="action">Voir mon résultat</button>
+    <button class="action" id="valider">Voir mon résultat</button>
     <button class="lien" id="annuler" type="button">Ce n’est pas moi</button>
   </form>
   <div id="etapeResultat" hidden>
     <p>Tu offres un cadeau à</p>
     <p class="resultat" id="resultat" tabindex="-1"></p>
-    <p>Retiens bien ce prénom, il ne s’affichera plus.</p>
-    <button class="action" id="fini" type="button">C’est retenu</button>
+    <p>Chut, c’est un secret.</p>
+    <button class="action" id="fini" type="button">Fermer</button>
   </div>
 </dialog>
 
 <script>
-const NOMS = ["Anaëlle","Antoine","Cyrine","Eryem","Haruran","Idriss","Moha","Momo","Omar","Reina","Safae","Selma","Shanza"];
-const CODE_TEST = "1234", CLE = "secret-santa-test";
+// Chaque résultat est chiffré (AES-GCM) avec une clé dérivée du code perso : rien de lisible ici.
+const TIRAGE = {"Omar": ["cRXNMscs5lfY4ipWe8xIdw==", "Win8ell3qlm45MHm", "ewaZXNFkRXeQ+YjVJ0N3bLXbL6axp1FB79OiD5UjgTA="], "Selma": ["YRBaozMsSs+nlfq/AGvZuw==", "hCGziD/5eHc7EtU5", "LVD5KEF14Wr2jIi+vGRrR79+ROmy0PSTAkFOhizeFu4="], "Reina": ["do3Rb31eAyDuLOTmULBtDQ==", "VOhHJy3XzYy75OEN", "I2deVQmCIqOlW2yx74Uepp5uYrdjXAUHyAdx/DO3Ya4="], "Moha": ["Voe+Fl6RNl2nfsRRSXf/RQ==", "+39FY7rsJykvQmo1", "1c+SqKYLl9/zFK2s7wWx5ytKoWU9t0EKCRYjyZduPzQ="], "Momo": ["/oLULPU7mxio+Xb7WQs1Vg==", "PiIJp8bbf3uVzLJL", "FQG4kGaiUgdhHMQ1gpDsrbSk+ZHla2SfT+20njqFiHA="], "Shanza": ["KX8g5z5216HE3HB2CBxWSA==", "DDBIA5CSKiR0uvHl", "8d11svZhZc46NxAAcMhxr0izJiW5MpbOy1yOR9J1MZQ="], "Idriss": ["HZMKO3XKs3ugUy3eydCXEA==", "1Wm3SUpl1Lqx+O2L", "Ez/1o4AzDYQunzi1lf37VaLfHfa4OzNaizKemal9Grw="], "Haruran": ["i08t53bmYX5Ys1JLmijVlQ==", "+v2yYcSlzzjlonfY", "9K1CMRpMutJAe8X+QCOT+8wraLfFtx5LjkDShDCYmZk="], "Anaëlle": ["tg72kNmGeenHFb2JUC+hEQ==", "kZakr/GbfdVK7WsA", "c1Hwx+c0noLQgZ0of+ryrqsl35BfM8XJYk1/elqdlHk="], "Antoine": ["SlDJLiXQidmEzcQ6suKalw==", "LIP+rlqynKn/fgHv", "h6Sj/894V7nXcsI8QtG8Fzm+d8Xsh3HOdmkVgv22zRI="], "Eryem": ["IGbvyv307iOI2oCJDCRN4g==", "9+7CoOVn388I77lh", "jNtWcXifYt37k97qahPombthlA4u7QcGw9zIYr+omjA="], "Safae": ["rIANrfDQzirpxH52CGgQ9Q==", "f7/j6Dt4mYe0J1JO", "DpUavBgjsfnus0K5PkhHA29GR9nRHITYYYChF+m7DRg="], "Cyrine": ["/KSZR1BU+GCPKaauW0WKGQ==", "v7GRvzzqPBvVW+Vs", "evZbalgA2iqySSuRhBR9rIE4DuF8FM2hsxcTBZK/HiI="]};
+const NOMS = Object.keys(TIRAGE).sort((x, y) => x.localeCompare(y, "fr"));
 const $ = id => document.getElementById(id);
+const octets = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
 
-function nouveau() {
-  const p = [...NOMS];
-  for (let i = p.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [p[i], p[j]] = [p[j], p[i]];
-  }
-  return { tirage: Object.fromEntries(p.map((n, i) => [n, p[(i + 1) % p.length]])), vus: [] };
+async function dechiffrer(nom, code) {
+  const [sel, iv, donnees] = TIRAGE[nom].map(octets);
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(code), "PBKDF2", false, ["deriveKey"]);
+  const cle = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: sel, iterations: 300000, hash: "SHA-256" },
+    base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  const clair = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, cle, donnees);
+  return new TextDecoder().decode(clair).trim();
 }
-function sauver() { try { localStorage.setItem(CLE, JSON.stringify(etat)); } catch {} }
-let etat;
-try { etat = JSON.parse(localStorage.getItem(CLE)); } catch {}
-if (!etat?.tirage || !Array.isArray(etat.vus)) etat = nouveau();
-sauver();
 
 let choisi = null;
-function compteur() {
-  const n = NOMS.length - etat.vus.length;
-  $("reste").textContent = n === 0 ? "Tout le monde a découvert son prénom." : n === 1 ? "Il reste 1 étiquette." : `Il reste ${n} étiquettes.`;
-}
-function afficher() {
-  $("grille").replaceChildren(...NOMS.filter(n => !etat.vus.includes(n)).map(n => {
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "nom"; b.textContent = n;
-    b.onclick = () => ouvrir(n);
-    return b;
-  }));
-  compteur();
-}
+$("grille").replaceChildren(...NOMS.map(n => {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "nom"; b.textContent = n;
+  b.onclick = () => ouvrir(n);
+  return b;
+}));
 function ouvrir(n) {
   choisi = n;
   $("titre").textContent = `Tu es bien ${n} ?`;
@@ -106,26 +90,21 @@ function ouvrir(n) {
   $("etapeCode").hidden = false; $("etapeResultat").hidden = true;
   $("boite").showModal(); $("code").focus();
 }
-$("etapeCode").onsubmit = e => {
+$("etapeCode").onsubmit = async e => {
   e.preventDefault();
-  if ($("code").value !== CODE_TEST) {
+  const code = $("code").value.trim();
+  $("valider").disabled = true; $("erreur").textContent = "";
+  try {
+    $("resultat").textContent = await dechiffrer(choisi, code);
+    $("etapeCode").hidden = true; $("etapeResultat").hidden = false;
+    $("resultat").focus();
+  } catch {
     $("erreur").textContent = "Code incorrect, réessaie.";
-    $("code").select(); return;
-  }
-  etat.vus.push(choisi); sauver(); // Compté dès l'affichage, même si la page est fermée
-  $("resultat").textContent = etat.tirage[choisi];
-  $("etapeCode").hidden = true; $("etapeResultat").hidden = false;
-  $("resultat").focus();
+    $("code").select();
+  } finally { $("valider").disabled = false; }
 };
 $("annuler").onclick = $("fini").onclick = () => $("boite").close();
-$("boite").onclose = () => {
-  $("resultat").textContent = "";
-  if (!etat.vus.includes(choisi)) return;
-  [...$("grille").children].find(b => b.textContent === choisi)?.classList.add("part");
-  setTimeout(afficher, 300);
-};
-$("reset").onclick = () => { etat = nouveau(); sauver(); afficher(); };
-afficher();
+$("boite").onclose = () => { $("resultat").textContent = ""; };
 </script>
 </body>
 </html>
