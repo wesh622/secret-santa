@@ -102,16 +102,26 @@ async function dechiffrer(nom, code) {
 
 let vus = [], horsLigne = false;
 const propre = l => Array.isArray(l) ? NOMS.filter(n => l.includes(n)) : [];
-async function lire() {
+async function lireTout() {
   const r = await fetch(STOCKAGE, { cache: "no-store" });
   if (!r.ok) throw new Error(r.status);
-  return propre((await r.json()).vus);
+  const d = await r.json();
+  return { vus: propre(d.vus), journal: Array.isArray(d.journal) ? d.journal : [] };
 }
-async function ecrire(liste) {
+const lire = async () => (await lireTout()).vus;
+async function ecrireTout(d) {
   const r = await fetch(STOCKAGE, { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ vus: liste }) });
+    body: JSON.stringify(d) });
   if (!r.ok) throw new Error(r.status);
 }
+// Journal : adresse IP de l’appareil à chaque case qui disparaît
+let ip = null;
+async function monIP() {
+  if (ip) return ip;
+  try { const r = await fetch("https://api.ipify.org?format=json", { cache: "no-store" }); ip = (await r.json()).ip || null; } catch {}
+  return ip || "inconnue";
+}
+monIP();
 async function synchro() {
   if ($("boite").open || $("admin").open) return;
   try { vus = await lire(); horsLigne = false; } catch { horsLigne = true; }
@@ -119,9 +129,11 @@ async function synchro() {
 }
 async function marquerVu(nom) {
   try {
-    const liste = await lire(); // Relu juste avant pour ne pas effacer ce que les autres viennent d’ajouter
-    if (!liste.includes(nom)) liste.push(nom);
-    await ecrire(liste); vus = liste; horsLigne = false;
+    const adresse = await monIP();
+    const d = await lireTout(); // Relu juste avant pour ne pas effacer ce que les autres viennent d’ajouter
+    if (!d.vus.includes(nom)) d.vus.push(nom);
+    d.journal.push({ case: nom, ip: adresse, heure: new Date().toLocaleString("fr-FR", { timeZone: "Europe/Paris" }) });
+    await ecrireTout(d); vus = d.vus; horsLigne = false;
   } catch { horsLigne = true; if (!vus.includes(nom)) vus.push(nom); }
 }
 
@@ -183,7 +195,7 @@ $("formAdmin").onsubmit = async e => {
     $("erreurAdmin").textContent = "Identifiant ou mot de passe incorrect.";
     return;
   }
-  try { await ecrire([]); vus = []; horsLigne = false; $("admin").close(); afficher(); }
+  try { const d = await lireTout(); d.vus = []; await ecrireTout(d); vus = []; horsLigne = false; $("admin").close(); afficher(); }
   catch { $("erreurAdmin").textContent = "Connexion impossible, réessaie."; }
 };
 $("annulerAdmin").onclick = () => $("admin").close();
